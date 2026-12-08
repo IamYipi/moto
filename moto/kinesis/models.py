@@ -962,10 +962,11 @@ class KinesisBackend(BaseBackend):
         stream.shard_level_metrics = desired_metrics
         return stream.arn, stream.stream_name, current_metrics, desired_metrics
 
-    def _find_stream_by_arn(self, stream_arn: str) -> Stream:  # type: ignore[return]
+    def _find_stream_by_arn(self, stream_arn: str) -> Stream:
         for stream in self.streams.values():
             if stream.arn == stream_arn:
                 return stream
+        raise StreamNotFoundError(stream_arn.split("/")[-1], self.account_id)
 
     def list_stream_consumers(self, stream_arn: str) -> list[Consumer]:
         stream = self._find_stream_by_arn(stream_arn)
@@ -1002,7 +1003,7 @@ class KinesisBackend(BaseBackend):
         if stream_arn:
             stream = self._find_stream_by_arn(stream_arn)
             stream.consumers = [
-                c for c in stream.consumers if c.consumer_name == consumer_name
+                c for c in stream.consumers if c.consumer_name != consumer_name
             ]
         if consumer_arn:
             for stream in self.streams.values():

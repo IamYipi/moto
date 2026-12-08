@@ -155,7 +155,8 @@ def test_deregister_stream_consumer_by_name():
 
     client.deregister_stream_consumer(StreamARN=stream_arn, ConsumerName="consumer1")
 
-    assert len(client.list_stream_consumers(StreamARN=stream_arn)["Consumers"]) == 1
+    consumers = client.list_stream_consumers(StreamARN=stream_arn)["Consumers"]
+    assert [c["ConsumerName"] for c in consumers] == ["consumer2"]
 
 
 @mock_aws
@@ -174,3 +175,30 @@ def test_deregister_stream_consumer_by_arn():
     client.deregister_stream_consumer(ConsumerARN=consumer1_arn)
 
     assert len(client.list_stream_consumers(StreamARN=stream_arn)["Consumers"]) == 1
+
+
+@mock_aws
+def test_consumer_operations_on_an_unknown_stream():
+    client = boto3.client("kinesis", region_name="us-east-2")
+    unknown_arn = f"arn:aws:kinesis:us-east-2:{ACCOUNT_ID}:stream/unknown"
+
+    for call in [
+        lambda: client.list_stream_consumers(StreamARN=unknown_arn),
+        lambda: client.register_stream_consumer(
+            StreamARN=unknown_arn, ConsumerName="consumer1"
+        ),
+        lambda: client.describe_stream_consumer(
+            StreamARN=unknown_arn, ConsumerName="consumer1"
+        ),
+        lambda: client.deregister_stream_consumer(
+            StreamARN=unknown_arn, ConsumerName="consumer1"
+        ),
+        lambda: client.update_stream_mode(
+            StreamARN=unknown_arn, StreamModeDetails={"StreamMode": "ON_DEMAND"}
+        ),
+    ]:
+        with pytest.raises(ClientError) as exc:
+            call()
+        err = exc.value.response["Error"]
+        assert err["Code"] == "ResourceNotFoundException"
+        assert err["Message"] == f"Stream unknown under account {ACCOUNT_ID} not found."
